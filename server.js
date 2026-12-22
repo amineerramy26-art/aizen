@@ -17,8 +17,9 @@ const AUTH_DIR = process.env.AUTH_DIR || path.join(__dirname, 'auth');
 const BAN_FILE = path.join(__dirname, 'bans.json');
 const PROT_FILE = path.join(__dirname, 'protect.json');
 const ADMINS_FILE = path.join(__dirname, 'admins.json');
-const BOT_NAME = 'Aizen';
+const BOT_NAME = 'AIZEN V16';
 const MENU_IMAGE = 'https://files.catbox.moe/cg1mnp.jpg';
+const AUDIO_URL = 'https://files.catbox.moe/PLACEHOLDER.mp3'; // حط رابط الصوت ديالك
 
 // ---------- owners ----------
 function loadAdmins() {
@@ -65,8 +66,8 @@ const groupProt = jid => {
         prot.groups[jid] = {
             antilink: false, antibot: false, antispam: false,
             antidelete: false, muted: false,
-            welcome: false, welcomeText: 'Welcome @user to @group 👑',
-            bye: false, byeText: 'Goodbye @user 👋',
+            welcome: false, welcomeText: 'مرحباً @user في @group 👑',
+            bye: false, byeText: 'وداعاً @user 👋',
         };
     }
     return prot.groups[jid];
@@ -142,9 +143,7 @@ const participantJid = p => p?.id || p?.jid || p?.lid || '';
 async function react(msg, emoji) {
     try {
         if (!msg.key?.id || !msg.key?.remoteJid) return;
-        await sock.sendMessage(msg.key.remoteJid, {
-            react: { text: emoji, key: msg.key },
-        });
+        await sock.sendMessage(msg.key.remoteJid, { react: { text: emoji, key: msg.key } });
     } catch {}
 }
 async function removeMember(groupJid, userJid) {
@@ -176,6 +175,78 @@ let groupCache = {};
 let starting = false;
 const startTime = Date.now();
 
+const boxTop = (title) => `┌───「 ${title} 」───┐`;
+const boxBot = '└───────────────┘';
+
+function menuText() {
+    return `┌───「 *${BOT_NAME}* 」───┐
+│ 📖 *القائمة الرئيسية*
+│
+│ 1️⃣ المجموعات (إدارة + حماية)
+│ 2️⃣ الأدوات (tools)
+│ 3️⃣ المالك (owner)
+│
+${boxBot}
+
+┌───「 *1️⃣ المجموعات* 」───┐
+│ ⚔️ *إدارة*
+│ • 9wd <اسم> — تعليق/سسبند مجموعة
+│ • 9wd — تعليق المجموعة الحالية
+│ • unsuspend <اسم> | group
+│ • Zarf — طرد كل غير الأدمن
+│ • kick @user | رقم — طرد عضو
+│ • ban @user | رقم | group <اسم>
+│ • unban @user | رقم | group <اسم>
+│ • groups — لائحة المجموعات
+│ • bans — لائحة البانات
+│
+│ 🕸️ *حماية*
+│ • antilink on/off
+│ • antibot on/off
+│ • antispam on/off
+│ • antidelete on/off
+│ • mute | unmute | 7el | Sed
+│ • welcome on/off | welcome <text>
+│ • bye on/off | bye <text>
+│ • warn @user | warnings | resetwarn @user
+│ • scan | status
+│ • protect
+${boxBot}
+
+┌───「 *2️⃣ الأدوات* 」───┐
+│ 🔧 • .menu — هادي القائمة
+│ 🔧 • .ping — سرعة + uptime
+│ 🔧 • .TANSIB <رقم> — إضافة مالك
+│ 🔧 • .audio — إرسال الصوت
+${boxBot}
+
+┌───「 *3️⃣ المالك (owner)* 」───┐
+│ 👑 *Owner commands (no prefix):*
+│ • groups • Zarf • kick @user|رقم
+│ • 9wd <group> | 9wd
+│ • unsuspend <group> | group
+│ • ban @user | number | group [name]
+│ • unban @user | number | group [name]
+│ • bans • protect
+${boxBot}
+
+┌───「 *AIZEN V16* 」───┐
+│ _Aizen is watching._
+└───────────────┘`;
+}
+
+function pingText(ms, uptimeSec) {
+    const up = Math.floor(uptimeSec);
+    const h = Math.floor(up / 3600), m = Math.floor((up % 3600) / 60), s = up % 60;
+    return `┌───「 *${BOT_NAME}* 」───┐
+│ 🔵 : Pong!
+│ ⚡ : ${ms}ms
+│ 🤖 : Online
+│ ⏱ : ${h}h ${m}m ${s}s
+└───「 *AIZEN* 」───┘`;
+}
+
+// ---------- socket ----------
 async function startSocket() {
     if (starting) return;
     starting = true;
@@ -237,8 +308,8 @@ async function startSocket() {
                     const mentions = participants.map(p => jidNormalizedUser(p));
                     const tags = mentions.map(j => '@' + toNumber(j)).join(' ');
                     const actorTag = actor ? '@' + toNumber(actor) : '';
-                    const line = actorTag ? `${actorTag} ${verb} ${tags}` : `${tags} ${verb}`;
-                    await sock.sendMessage(id, { text: line, mentions: actor ? [actor, ...mentions] : mentions });
+                    const lineTxt = actorTag ? `${actorTag} ${verb} ${tags}` : `${tags} ${verb}`;
+                    await sock.sendMessage(id, { text: lineTxt, mentions: actor ? [actor, ...mentions] : mentions });
                     return;
                 }
                 if (action === 'add') {
@@ -273,7 +344,7 @@ async function startSocket() {
                     if (!orig) continue;
                     const senderJid = orig.sender || key.participant || key.remoteJid;
                     await sock.sendMessage(groupJid, {
-                        text: `🗑️ antidelete: @${toNumber(senderJid)} deleted:\n\n"${orig.text}"`,
+                        text: `🗑️ antidelete: @${toNumber(senderJid)} مسح:\n\n"${orig.text}"`,
                         mentions: [senderJid],
                     });
                 } catch {}
@@ -303,12 +374,11 @@ async function startSocket() {
         const groupsListText = async () => {
             await refreshGroups();
             const entries = Object.entries(groupCache);
-            if (!entries.length) return 'no groups';
+            if (!entries.length) return 'لا توجد مجموعات';
             const lines = entries.map(([jid, meta], i) => `${i + 1}. ${meta?.subject || jid}  (${jid.split('@')[0]})`);
-            return 'قائمة القروبات:\n\n' + lines.join('\n') + '\n\nاكتب: 9wd <الاسم> أو ban group <الاسم>';
+            return '📋 قائمة القروبات:\n\n' + lines.join('\n') + '\n\nاكتب: 9wd <الاسم> أو ban group <الاسم>';
         };
 
-        // helper: bot admin check tolerant to :device / lid
         const botIsAdmin = (meta) => {
             const botNum = toNumber(sock.user.id);
             const entry = meta.participants.find(p =>
@@ -317,7 +387,7 @@ async function startSocket() {
             return !!(entry && entry.admin);
         };
 
-        // ---------- owner commands (no prefix) ----------
+        // ---------- owner commands ----------
         const handleOwnerCmd = async (text, msg) => {
             const here = msg.key.remoteJid;
             const mentioned = msg.message?.extendedTextMessage?.contextInfo?.mentionedJid || [];
@@ -329,26 +399,21 @@ async function startSocket() {
             const ownerWords = ['groups', 'zarf', '9wd', 'unsuspend', 'ban', 'unban', 'bans', 'protect', 'kick'];
             if (!ownerWords.includes(sub)) return null;
 
-            if (sub === 'groups') {
-                await react(msg, '🗂️');
-                return await groupsListText();
-            }
+            if (sub === 'groups') { await react(msg, '🗂️'); return await groupsListText(); }
 
             if (sub === 'zarf') {
                 await react(msg, '💀');
-                if (!here.endsWith('@g.us')) return 'not a group';
+                if (!here.endsWith('@g.us')) return 'ليست مجموعة';
                 const meta = await sock.groupMetadata(here);
-                if (!botIsAdmin(meta)) return 'bot is not admin';
+                if (!botIsAdmin(meta)) return 'البوت ليس أدمن';
                 const botNum = toNumber(sock.user.id);
                 const senderJid = jidNormalizedUser(msg.key.participant || msg.key.remoteJid);
                 const targets = meta.participants
                     .filter(p => !p.admin)
                     .map(p => jidNormalizedUser(p.id || p.jid || p.lid))
                     .filter(jid => jid && toNumber(jid) !== botNum && jid !== senderJid);
-                if (!targets.length) return 'no non-admin members';
-                const results = await Promise.allSettled(
-                    targets.map(jid => sock.groupParticipantsUpdate(here, [jid], 'remove'))
-                );
+                if (!targets.length) return 'لا يوجد أعضاء غير أدمن';
+                const results = await Promise.allSettled(targets.map(jid => sock.groupParticipantsUpdate(here, [jid], 'remove')));
                 const failed = targets.filter((_, i) => results[i].status === 'rejected');
                 let retryOk = 0;
                 if (failed.length) {
@@ -357,21 +422,19 @@ async function startSocket() {
                     retryOk = retry.filter(r => r.status === 'fulfilled').length;
                 }
                 const kicked = results.filter(r => r.status === 'fulfilled').length + retryOk;
-                return `kicked ${kicked}/${targets.length}`;
+                return `تم طرد ${kicked}/${targets.length}`;
             }
 
             if (sub === 'kick') {
                 await react(msg, '👢');
-                if (!here.endsWith('@g.us')) return 'not a group';
+                if (!here.endsWith('@g.us')) return 'ليست مجموعة';
                 const meta = await sock.groupMetadata(here);
-                if (!botIsAdmin(meta)) return 'bot is not admin';
+                if (!botIsAdmin(meta)) return 'البوت ليس أدمن';
                 let targetJid = mentioned[0] || null;
-                if (!targetJid && arg && /^\d{10,}$/.test(arg.replace(/\D/g, ''))) {
-                    targetJid = arg.replace(/\D/g, '') + '@s.whatsapp.net';
-                }
-                if (!targetJid) return 'usage: kick @user | 2126xxxxxxxx';
+                if (!targetJid && arg && /^\d{10,}$/.test(arg.replace(/\D/g, ''))) targetJid = arg.replace(/\D/g, '') + '@s.whatsapp.net';
+                if (!targetJid) return 'استعمل: kick @user | 2126xxxxxxxx';
                 const ok = await removeMember(here, targetJid);
-                return ok ? `kicked @${toNumber(targetJid)}` : 'failed to kick';
+                return ok ? `تم طرد @${toNumber(targetJid)}` : 'فشل الطرد';
             }
 
             if (sub === '9wd') {
@@ -380,22 +443,22 @@ async function startSocket() {
                 const name = rest || arg || '';
                 if (!name) {
                     const subj = groupCache[here]?.subject || here;
-                    return suspendGroup(here, subj) ? `suspended: ${subj}` : 'failed';
+                    return suspendGroup(here, subj) ? `تم تعليق: ${subj}` : 'فشل';
                 }
                 const hit = resolveGroupByName(name, groupCache);
-                if (!hit) return `group not found: ${name}\n` + await groupsListText();
-                return suspendGroup(hit.jid, hit.subject) ? `suspended: ${hit.subject}` : 'failed';
+                if (!hit) return `المجموعة غير موجودة: ${name}\n` + await groupsListText();
+                return suspendGroup(hit.jid, hit.subject) ? `تم تعليق: ${hit.subject}` : 'فشل';
             }
 
             if (sub === 'unsuspend') {
                 await react(msg, '♻️');
                 await refreshGroups();
                 const name = rest || arg || '';
-                if (!name) return 'usage: unsuspend <name> | group';
-                if (name.toLowerCase() === 'group') return unsuspendGroup(here) ? 'group unsuspended' : 'not found';
+                if (!name) return 'استعمل: unsuspend <اسم> | group';
+                if (name.toLowerCase() === 'group') return unsuspendGroup(here) ? 'تم إلغاء التعليق' : 'غير موجود';
                 const hit = resolveGroupByName(name, groupCache);
-                if (!hit) return `group not found: ${name}\n` + await groupsListText();
-                return unsuspendGroup(hit.jid) ? `unsuspended: ${hit.subject}` : 'not found';
+                if (!hit) return `المجموعة غير موجودة: ${name}\n` + await groupsListText();
+                return unsuspendGroup(hit.jid) ? `تم إلغاء التعليق: ${hit.subject}` : 'غير موجود';
             }
 
             if (sub === 'ban') {
@@ -403,15 +466,15 @@ async function startSocket() {
                 if (arg === 'group') {
                     const name = rest.replace(/^group\s*/i, '').trim();
                     await refreshGroups();
-                    if (!name) return banGroup(here) ? 'group banned' : 'failed';
+                    if (!name) return banGroup(here) ? 'تم حظر المجموعة' : 'فشل';
                     const hit = resolveGroupByName(name, groupCache);
-                    if (!hit) return `group not found: ${name}\n` + await groupsListText();
-                    return banGroup(hit.jid) ? `group banned: ${hit.subject}` : 'failed';
+                    if (!hit) return `المجموعة غير موجودة: ${name}\n` + await groupsListText();
+                    return banGroup(hit.jid) ? `تم حظر المجموعة: ${hit.subject}` : 'فشل';
                 }
                 let did = false;
                 for (const jid of mentioned) did = banNumber(jid) || did;
                 if (!did && arg) did = banNumber(arg);
-                return did ? 'number banned' : 'usage: ban @user | 1234567890 | group [name]';
+                return did ? 'تم حظر الرقم' : 'استعمل: ban @user | 1234567890 | group [اسم]';
             }
 
             if (sub === 'unban') {
@@ -419,37 +482,38 @@ async function startSocket() {
                 if (arg === 'group') {
                     const name = rest.replace(/^group\s*/i, '').trim();
                     await refreshGroups();
-                    if (!name) return unbanGroup(here) ? 'group unbanned' : 'not found';
+                    if (!name) return unbanGroup(here) ? 'تم إلغاء حظر المجموعة' : 'غير موجود';
                     const hit = resolveGroupByName(name, groupCache);
-                    if (!hit) return `group not found: ${name}\n` + await groupsListText();
-                    return unbanGroup(hit.jid) ? `group unbanned: ${hit.subject}` : 'not found';
+                    if (!hit) return `المجموعة غير موجودة: ${name}\n` + await groupsListText();
+                    return unbanGroup(hit.jid) ? `تم إلغاء حظر المجموعة: ${hit.subject}` : 'غير موجود';
                 }
                 let did = false;
                 for (const jid of mentioned) did = unbanNumber(jid) || did;
                 if (!did && arg) did = unbanNumber(arg);
-                return did ? 'number unbanned' : 'not found';
+                return did ? 'تم إلغاء حظر الرقم' : 'غير موجود';
             }
 
             if (sub === 'bans') {
                 await react(msg, '♟️');
-                return `numbers:   ${bans.numbers.join(', ') || 'none'}\n` +
-                       `groups:    ${bans.groups.join(', ') || 'none'}\n` +
-                       `suspended: ${bans.suspended_names.join(', ') || bans.suspended.join(', ') || 'none'}`;
+                return `الأرقام:   ${bans.numbers.join(', ') || 'لا شيء'}\n` +
+                       `المجموعات:    ${bans.groups.join(', ') || 'لا شيء'}\n` +
+                       `المعلقة: ${bans.suspended_names.join(', ') || bans.suspended.join(', ') || 'لا شيء'}`;
             }
 
             if (sub === 'protect') {
                 await react(msg, '🛡️');
-                if (!here.endsWith('@g.us')) return 'not a group';
+                if (!here.endsWith('@g.us')) return 'ليست مجموعة';
                 const p = groupProt(here);
-                return `antilink: ${p.antilink ? 'on' : 'off'}\n` +
-                       `antibot: ${p.antibot ? 'on' : 'off'}\n` +
-                       `antispam: ${p.antispam ? 'on' : 'off'}\n` +
-                       `antidelete: ${p.antidelete ? 'on' : 'off'}\n` +
-                       `muted: ${p.muted ? 'on' : 'off'}\n` +
-                       `welcome: ${p.welcome ? 'on' : 'off'}\n` +
-                       `bye: ${p.bye ? 'on' : 'off'}`;
+                return `┌───「 *الحماية* 」───┐\n` +
+                       `│ antilink: ${p.antilink ? 'مفعل' : 'معطل'}\n` +
+                       `│ antibot: ${p.antibot ? 'مفعل' : 'معطل'}\n` +
+                       `│ antispam: ${p.antispam ? 'مفعل' : 'معطل'}\n` +
+                       `│ antidelete: ${p.antidelete ? 'مفعل' : 'معطل'}\n` +
+                       `│ muted: ${p.muted ? 'مغلق' : 'مفتوح'}\n` +
+                       `│ welcome: ${p.welcome ? 'مفعل' : 'معطل'}\n` +
+                       `│ bye: ${p.bye ? 'مفعل' : 'معطل'}\n` +
+                       `└───────────────┘`;
             }
-
             return null;
         };
 
@@ -463,112 +527,89 @@ async function startSocket() {
 
             const protWords = ['scan', 'status', 'antilink', 'antibot', 'antispam', 'antidelete', 'mute', 'unmute', '7el', 'sed', 'welcome', 'bye', 'warn', 'warnings', 'warns', 'resetwarn'];
             if (!protWords.includes(sub)) return null;
-            if (!here.endsWith('@g.us')) return 'not a group';
-
+            if (!here.endsWith('@g.us')) return 'ليست مجموعة';
             const p = groupProt(here);
 
             if (sub === 'scan') {
                 await react(msg, '🔍');
                 const meta = await sock.groupMetadata(here);
                 const linked = meta.participants.filter(memberHasLinkedDevice).map(participantJid);
-                if (!linked.length) {
-                    const raw = meta.participants.map(p => ({ id: p.id, jid: p.jid, lid: p.lid, phoneNumber: p.phoneNumber }));
-                    return 'no linked-device members detected\nRAW:\n' + JSON.stringify(raw, null, 2);
-                }
+                if (!linked.length) return 'لا يوجد أعضاء بأجهزة مرتبطة';
                 const tags = linked.map(j => '@' + toNumber(j)).join(' ');
-                await sock.sendMessage(here, { text: `linked devices (${linked.length}):\n${tags}`, mentions: linked });
+                await sock.sendMessage(here, { text: `الأجهزة المرتبطة (${linked.length}):\n${tags}`, mentions: linked });
                 return null;
             }
 
             if (sub === 'status' || sub === '') {
                 await react(msg, '🛡️');
-                return `antilink: ${p.antilink ? 'on' : 'off'}\n` +
-                       `antibot: ${p.antibot ? 'on' : 'off'}\n` +
-                       `antispam: ${p.antispam ? 'on' : 'off'}\n` +
-                       `antidelete: ${p.antidelete ? 'on' : 'off'}\n` +
-                       `muted: ${p.muted ? 'on' : 'off'}\n` +
-                       `welcome: ${p.welcome ? 'on' : 'off'}\n` +
-                       `bye: ${p.bye ? 'on' : 'off'}`;
+                return `┌───「 *الحماية* 」───┐\n` +
+                       `│ antilink: ${p.antilink ? 'مفعل' : 'معطل'}\n` +
+                       `│ antibot: ${p.antibot ? 'مفعل' : 'معطل'}\n` +
+                       `│ antispam: ${p.antispam ? 'مفعل' : 'معطل'}\n` +
+                       `│ antidelete: ${p.antidelete ? 'مفعل' : 'معطل'}\n` +
+                       `│ muted: ${p.muted ? 'مغلق' : 'مفتوح'}\n` +
+                       `│ welcome: ${p.welcome ? 'مفعل' : 'معطل'}\n` +
+                       `│ bye: ${p.bye ? 'مفعل' : 'معطل'}\n` +
+                       `└───────────────┘`;
             }
 
             if (['antilink', 'antibot', 'antispam', 'antidelete'].includes(sub)) {
-                if (arg !== 'on' && arg !== 'off') return `usage: ${sub} on|off`;
-                p[sub] = arg === 'on';
-                saveProt();
+                if (arg !== 'on' && arg !== 'off') return `⚠️ استعمل: ${sub} on أو ${sub} off.`;
+                p[sub] = arg === 'on'; saveProt();
                 await react(msg, arg === 'on' ? '✅' : '❎');
-                return `${sub}: ${arg}`;
+                return arg === 'on' ? `✅ ${sub} مفعل.` : `❎ ${sub} معطل.`;
             }
 
             if (sub === 'mute' || sub === 'unmute') {
                 p.muted = sub === 'mute'; saveProt();
                 await react(msg, p.muted ? '🔇' : '🔊');
-                return p.muted ? 'group muted' : 'group unmuted';
+                return p.muted ? '🔇 المجموعة مغلقة' : '🔊 المجموعة مفتوحة';
             }
-
-            if (sub === '7el') {
-                p.muted = false; saveProt();
-                await react(msg, '🔋');
-                return 'group opened (unmuted)';
-            }
-
-            if (sub === 'sed') {
-                p.muted = true; saveProt();
-                await react(msg, '🪫');
-                return 'group closed (muted)';
-            }
+            if (sub === '7el') { p.muted = false; saveProt(); await react(msg, '🔋'); return '🔋 المجموعة مفتوحة'; }
+            if (sub === 'sed') { p.muted = true; saveProt(); await react(msg, '🪫'); return '🪫 المجموعة مغلقة'; }
 
             if (sub === 'welcome') {
-                if (arg === 'on' || arg === 'off') {
-                    p.welcome = arg === 'on'; saveProt();
-                    await react(msg, arg === 'on' ? '✅' : '❎');
-                    return `welcome: ${arg}`;
-                }
+                if (arg === 'on' || arg === 'off') { p.welcome = arg === 'on'; saveProt(); await react(msg, arg === 'on' ? '✅' : '❎'); return `welcome: ${arg}`; }
                 const custom = body.replace(/^welcome\s*/i, '').trim();
-                if (custom) { p.welcomeText = custom; saveProt(); await react(msg, '✅'); return 'welcome text set'; }
-                await react(msg, 'ℹ️');
-                return `usage: welcome on|off | welcome <text>`;
+                if (custom) { p.welcomeText = custom; saveProt(); await react(msg, '✅'); return 'تم تعيين نص الترحيب'; }
+                return 'استعمل: welcome on|off | welcome <نص>';
             }
 
             if (sub === 'bye') {
-                if (arg === 'on' || arg === 'off') {
-                    p.bye = arg === 'on'; saveProt();
-                    await react(msg, arg === 'on' ? '✅' : '❎');
-                    return `bye: ${arg}`;
-                }
+                if (arg === 'on' || arg === 'off') { p.bye = arg === 'on'; saveProt(); await react(msg, arg === 'on' ? '✅' : '❎'); return `bye: ${arg}`; }
                 const custom = body.replace(/^bye\s*/i, '').trim();
-                if (custom) { p.byeText = custom; saveProt(); await react(msg, '✅'); return 'bye text set'; }
-                await react(msg, 'ℹ️');
-                return `usage: bye on|off | bye <text>`;
+                if (custom) { p.byeText = custom; saveProt(); await react(msg, '✅'); return 'تم تعيين نص الوداع'; }
+                return 'استعمل: bye on|off | bye <نص>';
             }
 
             if (sub === 'warn') {
                 const mention = (msg.message?.extendedTextMessage?.contextInfo?.mentionedJid || [])[0];
                 const targetJid = mention || (arg.match(/^\d{10,}$/) ? arg + '@s.whatsapp.net' : null);
-                if (!targetJid) return 'usage: warn @user [reason]';
+                if (!targetJid) return 'استعمل: warn @user [سبب]';
                 const num = toNumber(targetJid);
-                const reason = body.replace(/^warn\s*/i, '').replace(/\S+\s*/, '').trim() || 'no reason';
+                const reason = body.replace(/^warn\s*/i, '').replace(/\S+\s*/, '').trim() || 'بدون سبب';
                 if (!warnings[here]) warnings[here] = {};
                 warnings[here][num] = (warnings[here][num] || 0) + 1;
                 const w = warnings[here][num];
                 await react(msg, '⚠️');
-                if (w >= 3) { await removeMember(here, targetJid); delete warnings[here][num]; return `warn 3/3 — kicked @${num} (${reason})`; }
-                return `warning ${w}/3 @${num} (${reason})`;
+                if (w >= 3) { await removeMember(here, targetJid); delete warnings[here][num]; return `⚠️ تحذير 3/3 — تم طرد @${num} (${reason})`; }
+                return `⚠️ تحذير ${w}/3 @${num} (${reason})`;
             }
 
             if (sub === 'warnings' || sub === 'warns') {
                 await react(msg, '📋');
                 const list = Object.entries(warnings[here] || {});
-                if (!list.length) return 'no warnings in this group';
-                return 'warnings:\n' + list.map(([n, c]) => `@${n}: ${c}/3`).join('\n');
+                if (!list.length) return 'لا توجد تحذيرات';
+                return 'التحذيرات:\n' + list.map(([n, c]) => `@${n}: ${c}/3`).join('\n');
             }
 
             if (sub === 'resetwarn') {
                 await react(msg, '♻️');
                 const mention = (msg.message?.extendedTextMessage?.contextInfo?.mentionedJid || [])[0];
-                if (!mention) return 'usage: resetwarn @user';
+                if (!mention) return 'استعمل: resetwarn @user';
                 const num = toNumber(mention);
-                if (warnings[here] && warnings[here][num]) { delete warnings[here][num]; return `cleared warnings for @${num}`; }
-                return 'no warnings for that user';
+                if (warnings[here] && warnings[here][num]) { delete warnings[here][num]; return `تم مسح تحذيرات @${num}`; }
+                return 'لا توجد تحذيرات لهذا العضو';
             }
 
             return null;
@@ -593,12 +634,12 @@ async function startSocket() {
             if (p.antilink && LINK_RE.test(text)) {
                 try { await sock.sendMessage(here, { delete: { remoteJid: here, fromMe: false, id: msg.key.id, participant: senderJid } }); } catch {}
                 await removeMember(here, senderJid);
-                await sock.sendMessage(here, { text: `antilink: kicked @${senderNum}`, mentions: [senderJid] });
+                await sock.sendMessage(here, { text: `antilink: تم طرد @${senderNum}`, mentions: [senderJid] });
                 return true;
             }
             if (p.antibot && looksLikeBot(msg)) {
                 await removeMember(here, senderJid);
-                await sock.sendMessage(here, { text: `antibot: kicked @${senderNum}`, mentions: [senderJid] });
+                await sock.sendMessage(here, { text: `antibot: تم طرد @${senderNum}`, mentions: [senderJid] });
                 return true;
             }
             if (p.antispam) {
@@ -615,9 +656,9 @@ async function startSocket() {
                     if (w >= 3) {
                         await removeMember(here, senderJid);
                         delete warnings[here][senderNum];
-                        await sock.sendMessage(here, { text: `antispam: kicked @${senderNum} (3 warnings)`, mentions: [senderJid] });
+                        await sock.sendMessage(here, { text: `antispam: تم طرد @${senderNum} (3 تحذيرات)`, mentions: [senderJid] });
                     } else {
-                        await sock.sendMessage(here, { text: `antispam: warning ${w}/3 @${senderNum}`, mentions: [senderJid] });
+                        await sock.sendMessage(here, { text: `antispam: تحذير ${w}/3 @${senderNum}`, mentions: [senderJid] });
                     }
                     return true;
                 }
@@ -625,38 +666,14 @@ async function startSocket() {
             return false;
         };
 
-        // ---------- .menu / .ping / .TANSIB ----------
+        // ---------- .menu / .ping / .TANSIB / .audio ----------
         const handlePublic = async (text, msg) => {
             const here = msg.key.remoteJid;
             const trimmed = text.trim();
 
             if (/^\.menu$/i.test(trimmed)) {
                 await react(msg, '⚡');
-                const caption =
-`👑 *${BOT_NAME}*
-━━━━━━━━━━━━━━
-1/ AIZEN! bans ♟️💀
-2/ AIZEN! protect 🛡️🔱
-━━━━━━━━━━━━━━
-🧠 *Owner (no prefix)*
-• groups • Zarf • kick @user | number
-• 9wd <group> | 9wd
-• unsuspend <group> | group
-• ban @user | number | group [name]
-• unban @user | number | group [name]
-• bans • protect
-━━━━━━━━━━━━━━
-🛡️ *Protection (group admin)*
-• antilink | antibot | antispam | antidelete on|off
-• mute | unmute | 7el | Sed
-• welcome on|off | welcome <text>
-• bye on|off | bye <text>
-• warn @user [reason] | warnings | resetwarn @user
-• scan | status
-━━━━━━━━━━━━━━
-⚙️ *Tools*: .menu • .ping • .TANSIB <number>
-━━━━━━━━━━━━━━
-_Aizen is watching._`;
+                const caption = menuText();
                 try { await sock.sendMessage(here, { image: { url: MENU_IMAGE }, caption }, { quoted: msg }); }
                 catch { await sock.sendMessage(here, { text: caption }, { quoted: msg }); }
                 return true;
@@ -665,22 +682,26 @@ _Aizen is watching._`;
             if (/^\.ping$/i.test(trimmed)) {
                 await react(msg, '🌐');
                 const t0 = Date.now();
-                await sock.sendMessage(here, { text: '🏓 pong...' }, { quoted: msg });
                 const ms = Date.now() - t0;
                 const up = Math.floor((Date.now() - startTime) / 1000);
-                const h = Math.floor(up / 3600), m = Math.floor((up % 3600) / 60), s = up % 60;
-                await sock.sendMessage(here, { text: `🏓 pong • ${ms} ms\n⏱ uptime ${h}h ${m}m ${s}s` });
+                await sock.sendMessage(here, { text: pingText(ms + 1, up) }, { quoted: msg });
+                return true;
+            }
+
+            if (/^\.audio$/i.test(trimmed)) {
+                await react(msg, '🎵');
+                try { await sock.sendMessage(here, { audio: { url: AUDIO_URL }, mimetype: 'audio/mp4', ptt: false }, { quoted: msg }); }
+                catch { await sock.sendMessage(here, { text: 'تعذر إرسال الصوت' }, { quoted: msg }); }
                 return true;
             }
 
             if (/^\.tansib\b/i.test(trimmed)) {
                 await react(msg, '✅');
-                if (!isOwner(msg)) { await sock.sendMessage(here, { text: 'only owner can .TANSIB' }, { quoted: msg }); return true; }
+                if (!isOwner(msg)) { await sock.sendMessage(here, { text: 'المالك فقط يمكنه .TANSIB' }, { quoted: msg }); return true; }
                 const num = trimmed.replace(/^\.tansib\s*/i, '').replace(/\D/g, '');
-                if (!num) { await sock.sendMessage(here, { text: 'usage: .TANSIB 2126xxxxxxxx' }, { quoted: msg }); return true; }
-                ADMINS.add(num);
-                saveAdminsFile();
-                await sock.sendMessage(here, { text: `✅ added owner: ${num}` }, { quoted: msg });
+                if (!num) { await sock.sendMessage(here, { text: 'استعمل: .TANSIB 2126xxxxxxxx' }, { quoted: msg }); return true; }
+                ADMINS.add(num); saveAdminsFile();
+                await sock.sendMessage(here, { text: `✅ تمت إضافة مالك: ${num}` }, { quoted: msg });
                 return true;
             }
             return false;
@@ -697,11 +718,7 @@ _Aizen is watching._`;
                     msg.message.extendedTextMessage?.text ||
                     msg.message.imageMessage?.caption || '';
                 if (text && msg.key?.id) {
-                    recentMessages.set(msg.key.id, {
-                        jid: msg.key.remoteJid, text,
-                        sender: msg.key.participant || msg.key.remoteJid,
-                        ts: Date.now(),
-                    });
+                    recentMessages.set(msg.key.id, { jid: msg.key.remoteJid, text, sender: msg.key.participant || msg.key.remoteJid, ts: Date.now() });
                     if (recentMessages.size > 500) {
                         const oldest = [...recentMessages.keys()].slice(0, 100);
                         for (const k of oldest) recentMessages.delete(k);
@@ -710,26 +727,22 @@ _Aizen is watching._`;
                 if (!text) continue;
                 const trimmed = text.trim();
 
-                if (/^\.(menu|ping|tansib)\b/i.test(trimmed)) {
+                if (/^\.(menu|ping|tansib|audio)\b/i.test(trimmed)) {
                     try { if (await handlePublic(trimmed, msg)) continue; }
                     catch (e) { console.error('public cmd error:', e.message); }
                 }
 
-                const ownerReply = await handleOwnerCmd(trimmed, msg).catch(e => {
-                    console.error('owner cmd error:', e.message); return null;
-                });
+                const ownerReply = await handleOwnerCmd(trimmed, msg).catch(e => { console.error('owner cmd error:', e.message); return null; });
                 if (ownerReply !== null) {
                     if (!isOwner(msg)) continue;
                     if (ownerReply) await sock.sendMessage(msg.key.remoteJid, { text: ownerReply }, { quoted: msg });
                     continue;
                 }
 
-                const protReply = await handleProtection(trimmed, msg).catch(e => {
-                    console.error('protection error:', e.message); return null;
-                });
+                const protReply = await handleProtection(trimmed, msg).catch(e => { console.error('protection error:', e.message); return null; });
                 if (protReply !== null) {
                     if (!(await isGroupAdmin(msg))) {
-                        await sock.sendMessage(msg.key.remoteJid, { text: 'admin only.' }, { quoted: msg });
+                        await sock.sendMessage(msg.key.remoteJid, { text: 'للأدمن فقط.' }, { quoted: msg });
                         continue;
                     }
                     if (protReply) await sock.sendMessage(msg.key.remoteJid, { text: protReply }, { quoted: msg });
