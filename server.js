@@ -19,7 +19,7 @@ const PROT_FILE = path.join(__dirname, 'protect.json');
 const ADMINS_FILE = path.join(__dirname, 'admins.json');
 const BOT_NAME = 'AIZEN V16';
 const MENU_IMAGE = 'https://files.catbox.moe/cg1mnp.jpg';
-const AUDIO_URL = 'https://files.catbox.moe/PLACEHOLDER.mp3'; // حط رابط الصوت ديالك
+const AUDIO_URL = 'https://files.catbox.moe/PLACEHOLDER.mp3';
 
 // ---------- owners ----------
 function loadAdmins() {
@@ -178,72 +178,51 @@ const startTime = Date.now();
 const boxTop = (title) => `┌───「 ${title} 」───┐`;
 const boxBot = '└───────────────┘';
 
-function menuText() {
-    return `┌───「 *${BOT_NAME}* 」───┐
-│ 📖 *القائمة الرئيسية*
+function sectionText(section) {
+    const map = {
+        main: `┌───「 *الرئيسية* 」───┐
+│ أوامر عامة
 │
-│ 1️⃣ المجموعات (إدارة + حماية)
-│ 2️⃣ الأدوات (tools)
-│ 3️⃣ المالك (owner)
-│
-${boxBot}
-
-┌───「 *1️⃣ المجموعات* 」───┐
-│ ⚔️ *إدارة*
-│ • 9wd <اسم> — تعليق/سسبند مجموعة
-│ • 9wd — تعليق المجموعة الحالية
+│ 🔧 .menu — هادي القائمة
+│ 🔧 .ping — سرعة + uptime
+│ 🔧 .audio — إرسال الصوت
+│ 👑 .TANSIB <رقم> — إضافة مالك
+└───────────────┘`,
+        groups: `┌───「 *المجموعات* 」───┐
+│ إدارة:
+│ • 9wd <اسم> | 9wd — تعليق
 │ • unsuspend <اسم> | group
-│ • Zarf — طرد كل غير الأدمن
-│ • kick @user | رقم — طرد عضو
+│ • Zarf — طرد غير الأدمن
+│ • kick @user | رقم
 │ • ban @user | رقم | group <اسم>
 │ • unban @user | رقم | group <اسم>
-│ • groups — لائحة المجموعات
-│ • bans — لائحة البانات
-│
-│ 🕸️ *حماية*
-│ • antilink on/off
-│ • antibot on/off
-│ • antispam on/off
-│ • antidelete on/off
+│ • groups | bans | protect
+│ حماية:
+│ • antilink | antibot | antispam | antidelete on|off
 │ • mute | unmute | 7el | Sed
-│ • welcome on/off | welcome <text>
-│ • bye on/off | bye <text>
-│ • warn @user | warnings | resetwarn @user
+│ • welcome on|off | welcome <نص>
+│ • bye on|off | bye <نص>
+│ • warn @user [سبب] | warnings | resetwarn @user
 │ • scan | status
-│ • protect
-${boxBot}
-
-┌───「 *2️⃣ الأدوات* 」───┐
-│ 🔧 • .menu — هادي القائمة
-│ 🔧 • .ping — سرعة + uptime
-│ 🔧 • .TANSIB <رقم> — إضافة مالك
-│ 🔧 • .audio — إرسال الصوت
-${boxBot}
-
-┌───「 *3️⃣ المالك (owner)* 」───┐
-│ 👑 *Owner commands (no prefix):*
-│ • groups • Zarf • kick @user|رقم
-│ • 9wd <group> | 9wd
-│ • unsuspend <group> | group
-│ • ban @user | number | group [name]
-│ • unban @user | number | group [name]
-│ • bans • protect
-${boxBot}
-
-┌───「 *AIZEN V16* 」───┐
-│ _Aizen is watching._
-└───────────────┘`;
-}
-
-function pingText(ms, uptimeSec) {
-    const up = Math.floor(uptimeSec);
-    const h = Math.floor(up / 3600), m = Math.floor((up % 3600) / 60), s = up % 60;
-    return `┌───「 *${BOT_NAME}* 」───┐
-│ 🔵 : Pong!
-│ ⚡ : ${ms}ms
-│ 🤖 : Online
-│ ⏱ : ${h}h ${m}m ${s}s
-└───「 *AIZEN* 」───┘`;
+└───────────────┘`,
+        media: `┌───「 *الوسائط* 」───┐
+│ صور · صوت · ستيكر
+│
+│ 🔧 .audio — صوت TRAKELLA
+│ 🔧 .menu — الصورة + القائمة
+└───────────────┘`,
+        fun: `┌───「 *الترفيه* 」───┐
+│ 10 ألعاب + ترفيه
+│ (قريباً)
+└───────────────┘`,
+        tools: `┌───「 *الأدوات* 」───┐
+│ 🔧 .menu
+│ 🔧 .ping
+│ 🔧 .audio
+│ 🔧 .TANSIB <رقم>
+└───────────────┘`,
+    };
+    return map[section] || map.main;
 }
 
 // ---------- socket ----------
@@ -517,7 +496,7 @@ async function startSocket() {
             return null;
         };
 
-        // ---------- PROTECTION (no prefix) ----------
+        // ---------- PROTECTION ----------
         const handleProtection = async (text, msg) => {
             const here = msg.key.remoteJid;
             const body = text.trim();
@@ -666,16 +645,38 @@ async function startSocket() {
             return false;
         };
 
-        // ---------- .menu / .ping / .TANSIB / .audio ----------
+        // ---------- MENU (list picker) + .ping + .TANSIB + .audio ----------
         const handlePublic = async (text, msg) => {
             const here = msg.key.remoteJid;
             const trimmed = text.trim();
 
             if (/^\.menu$/i.test(trimmed)) {
                 await react(msg, '⚡');
-                const caption = menuText();
-                try { await sock.sendMessage(here, { image: { url: MENU_IMAGE }, caption }, { quoted: msg }); }
-                catch { await sock.sendMessage(here, { text: caption }, { quoted: msg }); }
+                const listMessage = {
+                    text: `┌───「 *${BOT_NAME}* 」───┐\n│ 📂 الأقسام\n│\n│ اختر قسماً من القائمة\n└───────────────┘`,
+                    footer: 'AIZEN V16',
+                    title: 'Menu',
+                    buttonText: 'Select',
+                    sections: [
+                        {
+                            title: 'الأقسام 📁',
+                            rows: [
+                                { title: '🏠 الرئيسية', description: 'أوامر عامة', rowId: 'sec:main' },
+                                { title: '👥 المجموعات', description: 'إدارة + حماية', rowId: 'sec:groups' },
+                                { title: '🎨 الوسائط', description: 'صور · صوت · ستيكر', rowId: 'sec:media' },
+                                { title: '🎮 الترفيه', description: '10 ألعاب + ترفيه', rowId: 'sec:fun' },
+                                { title: '🛠️ الأدوات', description: 'أدوات · fik · dd', rowId: 'sec:tools' },
+                            ],
+                        },
+                    ],
+                };
+                try {
+                    await sock.sendMessage(here, {
+                        image: { url: MENU_IMAGE },
+                        caption: `┌───「 *${BOT_NAME}* 」───┐\n│ 📂 اختر قسماً من القائمة\n└───────────────┘`,
+                    }, { quoted: msg });
+                } catch {}
+                await sock.sendMessage(here, listMessage, { quoted: msg });
                 return true;
             }
 
@@ -684,7 +685,10 @@ async function startSocket() {
                 const t0 = Date.now();
                 const ms = Date.now() - t0;
                 const up = Math.floor((Date.now() - startTime) / 1000);
-                await sock.sendMessage(here, { text: pingText(ms + 1, up) }, { quoted: msg });
+                const h = Math.floor(up / 3600), m = Math.floor((up % 3600) / 60), s = up % 60;
+                await sock.sendMessage(here, {
+                    text: `┌───「 *${BOT_NAME}* 」───┐\n│ 🔵 : Pong!\n│ ⚡ : ${ms + 1}ms\n│ 🤖 : Online\n│ ⏱ : ${h}h ${m}m ${s}s\n└───「 *AIZEN* 」───┘`,
+                }, { quoted: msg });
                 return true;
             }
 
@@ -707,12 +711,28 @@ async function startSocket() {
             return false;
         };
 
+        // ---------- list response ----------
+        const handleListReply = async (msg) => {
+            const listReply = msg.message?.listResponseMessage;
+            if (!listReply) return false;
+            const id = listReply.singleSelectReply?.selectedRowId || '';
+            if (!id.startsWith('sec:')) return false;
+            const sec = id.slice(4);
+            await react(msg, '📂');
+            await sock.sendMessage(msg.key.remoteJid, { text: sectionText(sec) }, { quoted: msg });
+            return true;
+        };
+
         // ---------- messages ----------
         sock.ev.on('messages.upsert', async ({ messages, type }) => {
             if (type !== 'notify') return;
             for (const msg of messages) {
                 if (!msg.message) continue;
                 if (shouldDrop(msg)) continue;
+
+                // list reply
+                try { if (await handleListReply(msg)) continue; } catch {}
+
                 const text =
                     msg.message.conversation ||
                     msg.message.extendedTextMessage?.text ||
