@@ -308,6 +308,15 @@ async function startSocket() {
             return 'قائمة القروبات:\n\n' + lines.join('\n') + '\n\nاكتب: 9wd <الاسم> أو ban group <الاسم>';
         };
 
+        // helper: bot admin check tolerant to :device / lid
+        const botIsAdmin = (meta) => {
+            const botNum = toNumber(sock.user.id);
+            const entry = meta.participants.find(p =>
+                toNumber(p.id) === botNum || toNumber(p.lid) === botNum || toNumber(p.jid) === botNum
+            );
+            return !!(entry && entry.admin);
+        };
+
         // ---------- owner commands (no prefix) ----------
         const handleOwnerCmd = async (text, msg) => {
             const here = msg.key.remoteJid;
@@ -317,7 +326,7 @@ async function startSocket() {
             const arg = parts[1];
             const rest = parts.slice(1).join(' ').trim();
 
-            const ownerWords = ['groups', 'zarf', '9wd', 'unsuspend', 'ban', 'unban', 'bans', 'protect'];
+            const ownerWords = ['groups', 'zarf', '9wd', 'unsuspend', 'ban', 'unban', 'bans', 'protect', 'kick'];
             if (!ownerWords.includes(sub)) return null;
 
             if (sub === 'groups') {
@@ -329,14 +338,13 @@ async function startSocket() {
                 await react(msg, '💀');
                 if (!here.endsWith('@g.us')) return 'not a group';
                 const meta = await sock.groupMetadata(here);
-                const botJid = jidNormalizedUser(sock.user.id);
-                const botEntry = meta.participants.find(p => jidNormalizedUser(p.id) === botJid);
-                if (!botEntry || !botEntry.admin) return 'bot is not admin';
+                if (!botIsAdmin(meta)) return 'bot is not admin';
+                const botNum = toNumber(sock.user.id);
                 const senderJid = jidNormalizedUser(msg.key.participant || msg.key.remoteJid);
                 const targets = meta.participants
                     .filter(p => !p.admin)
-                    .map(p => jidNormalizedUser(p.id))
-                    .filter(jid => jid !== botJid && jid !== senderJid);
+                    .map(p => jidNormalizedUser(p.id || p.jid || p.lid))
+                    .filter(jid => jid && toNumber(jid) !== botNum && jid !== senderJid);
                 if (!targets.length) return 'no non-admin members';
                 const results = await Promise.allSettled(
                     targets.map(jid => sock.groupParticipantsUpdate(here, [jid], 'remove'))
@@ -350,6 +358,20 @@ async function startSocket() {
                 }
                 const kicked = results.filter(r => r.status === 'fulfilled').length + retryOk;
                 return `kicked ${kicked}/${targets.length}`;
+            }
+
+            if (sub === 'kick') {
+                await react(msg, '👢');
+                if (!here.endsWith('@g.us')) return 'not a group';
+                const meta = await sock.groupMetadata(here);
+                if (!botIsAdmin(meta)) return 'bot is not admin';
+                let targetJid = mentioned[0] || null;
+                if (!targetJid && arg && /^\d{10,}$/.test(arg.replace(/\D/g, ''))) {
+                    targetJid = arg.replace(/\D/g, '') + '@s.whatsapp.net';
+                }
+                if (!targetJid) return 'usage: kick @user | 2126xxxxxxxx';
+                const ok = await removeMember(here, targetJid);
+                return ok ? `kicked @${toNumber(targetJid)}` : 'failed to kick';
             }
 
             if (sub === '9wd') {
@@ -617,7 +639,8 @@ async function startSocket() {
 2/ AIZEN! protect 🛡️🔱
 ━━━━━━━━━━━━━━
 🧠 *Owner (no prefix)*
-• groups • Zarf • 9wd <group> | 9wd
+• groups • Zarf • kick @user | number
+• 9wd <group> | 9wd
 • unsuspend <group> | group
 • ban @user | number | group [name]
 • unban @user | number | group [name]
