@@ -1,20 +1,6 @@
 // language: JavaScript, file: server.js, runtime: Node.js 18+, host: Render/Railway/Fly
 // Aizen — WhatsApp bot with group protection.
 // Panel: /  |  /api/pair  |  /api/qr  |  /api/status  |  /api/bans
-// Command classes:
-//   Aizen!         owner-only (your ADMINS number, any chat):
-//                  Aizen! ban @user | number | group
-//                  Aizen! unban @user | number | group
-//                  Aizen! bans
-//                  Aizen! 9wd <name> | 9wd      (suspend group)
-//                  Aizen! unsuspend <name> | group
-//                  Aizen! Zarf                  (kick all non-admins in current group)
-//   PROTECTION'S   group admin only (group chats):
-//                  PROTECTION'S antilink on|off
-//                  PROTECTION'S antibot on|off
-//                  PROTECTION'S antispam on|off
-//                  PROTECTION'S scan            (tag members with linked devices)
-//                  PROTECTION'S status          (show guard states)
 const fs = require('fs');
 const path = require('path');
 const express = require('express');
@@ -32,7 +18,7 @@ const PORT = process.env.PORT || 3000;
 const AUTH_DIR = process.env.AUTH_DIR || path.join(__dirname, 'auth');
 const BAN_FILE = path.join(__dirname, 'bans.json');
 const PROT_FILE = path.join(__dirname, 'protect.json');
-const ADMINS = new Set((process.env.ADMINS || '').split(',').filter(Boolean));
+const ADMINS = new Set((process.env.ADMINS || '').split(',').map(s => s.replace(/\D/g, '')).filter(Boolean));
 const BOT_NAME = 'Aizen';
 
 // ---------- ban / suspend store ----------
@@ -64,7 +50,7 @@ function groupProt(jid) {
 const warnings = {};
 const spamTrack = {};
 
-const toNumber = jid => String(jid || '').split('@')[0].split(':')[0];
+const toNumber = jid => String(jid || '').split('@')[0].split(':')[0].replace(/\D/g, '');
 const isBannedNumber = jid => bans.numbers.includes(toNumber(jid));
 const isBannedGroup  = jid => bans.groups.includes(String(jid || ''));
 const isSuspendedGroup = jid => bans.suspended.includes(String(jid || ''));
@@ -203,10 +189,21 @@ async function startSocket() {
         sock.ev.on('groups.update', refreshGroups);
         sock.ev.on('group-participants.update', refreshGroups);
 
+        // owner check: fromMe (the linked account itself) OR number in ADMINS
         const isOwner = (msg) => {
+            const key = msg?.key || {};
+            if (key.fromMe) return true;
+            const candidates = [
+                key.participant,
+                key.remoteJid,
+                msg.participant,
+                msg.senderPn,
+            ].filter(Boolean).map(toNumber);
+            if (!candidates.length) return false;
             if (!ADMINS.size) return false;
-            return ADMINS.has(toNumber(msg.key.participant || msg.key.remoteJid));
+            return candidates.some(n => ADMINS.has(n));
         };
+
         const isGroupAdmin = async (msg) => {
             const here = msg.key.remoteJid;
             if (!here.endsWith('@g.us')) return false;
