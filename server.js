@@ -645,38 +645,42 @@ async function startSocket() {
             return false;
         };
 
-        // ---------- MENU (list picker) + .ping + .TANSIB + .audio ----------
+        // ---------- .menu / .ping / .TANSIB / .audio ----------
         const handlePublic = async (text, msg) => {
             const here = msg.key.remoteJid;
             const trimmed = text.trim();
 
             if (/^\.menu$/i.test(trimmed)) {
                 await react(msg, '⚡');
-                const listMessage = {
-                    text: `┌───「 *${BOT_NAME}* 」───┐\n│ 📂 الأقسام\n│\n│ اختر قسماً من القائمة\n└───────────────┘`,
-                    footer: 'AIZEN V16',
-                    title: 'Menu',
-                    buttonText: 'Select',
-                    sections: [
-                        {
-                            title: 'الأقسام 📁',
-                            rows: [
-                                { title: '🏠 الرئيسية', description: 'أوامر عامة', rowId: 'sec:main' },
-                                { title: '👥 المجموعات', description: 'إدارة + حماية', rowId: 'sec:groups' },
-                                { title: '🎨 الوسائط', description: 'صور · صوت · ستيكر', rowId: 'sec:media' },
-                                { title: '🎮 الترفيه', description: '10 ألعاب + ترفيه', rowId: 'sec:fun' },
-                                { title: '🛠️ الأدوات', description: 'أدوات · fik · dd', rowId: 'sec:tools' },
-                            ],
-                        },
-                    ],
-                };
                 try {
                     await sock.sendMessage(here, {
                         image: { url: MENU_IMAGE },
                         caption: `┌───「 *${BOT_NAME}* 」───┐\n│ 📂 اختر قسماً من القائمة\n└───────────────┘`,
                     }, { quoted: msg });
                 } catch {}
-                await sock.sendMessage(here, listMessage, { quoted: msg });
+
+                try {
+                    await sock.sendMessage(here, {
+                        text: `┌───「 *${BOT_NAME}* 」───┐\n│ 📂 الأقسام\n└───────────────┘`,
+                        footer: 'AIZEN V16',
+                        title: 'Menu',
+                        buttonText: 'Select',
+                        sections: [
+                            {
+                                title: 'الأقسام 📁',
+                                rows: [
+                                    { title: '🏠 الرئيسية', description: 'أوامر عامة', rowId: 'sec:main' },
+                                    { title: '👥 المجموعات', description: 'إدارة + حماية', rowId: 'sec:groups' },
+                                    { title: '🎨 الوسائط', description: 'صور · صوت · ستيكر', rowId: 'sec:media' },
+                                    { title: '🎮 الترفيه', description: '10 ألعاب + ترفيه', rowId: 'sec:fun' },
+                                    { title: '🛠️ الأدوات', description: 'أدوات · fik · dd', rowId: 'sec:tools' },
+                                ],
+                            },
+                        ],
+                    }, { quoted: msg });
+                } catch (e) {
+                    console.error('list send error:', e.message);
+                }
                 return true;
             }
 
@@ -711,16 +715,32 @@ async function startSocket() {
             return false;
         };
 
-        // ---------- list response ----------
+        // ---------- list / interactive reply ----------
         const handleListReply = async (msg) => {
-            const listReply = msg.message?.listResponseMessage;
-            if (!listReply) return false;
-            const id = listReply.singleSelectReply?.selectedRowId || '';
-            if (!id.startsWith('sec:')) return false;
-            const sec = id.slice(4);
-            await react(msg, '📂');
-            await sock.sendMessage(msg.key.remoteJid, { text: sectionText(sec) }, { quoted: msg });
-            return true;
+            try {
+                const listReply = msg.message?.listResponseMessage;
+                if (listReply) {
+                    const id = listReply.singleSelectReply?.selectedRowId || '';
+                    if (!id.startsWith('sec:')) return false;
+                    await react(msg, '📂');
+                    await sock.sendMessage(msg.key.remoteJid, { text: sectionText(id.slice(4)) }, { quoted: msg });
+                    return true;
+                }
+                const inter = msg.message?.interactiveResponseMessage;
+                if (inter) {
+                    let params = inter.nativeFlowResponseMessage?.paramsJson;
+                    if (params) {
+                        try { params = JSON.parse(params); } catch {}
+                        const id = params?.id || params?.selectedId || params?.rowId || '';
+                        if (typeof id === 'string' && id.startsWith('sec:')) {
+                            await react(msg, '📂');
+                            await sock.sendMessage(msg.key.remoteJid, { text: sectionText(id.slice(4)) }, { quoted: msg });
+                            return true;
+                        }
+                    }
+                }
+            } catch (e) { console.error('list reply error:', e.message); }
+            return false;
         };
 
         // ---------- messages ----------
@@ -730,8 +750,7 @@ async function startSocket() {
                 if (!msg.message) continue;
                 if (shouldDrop(msg)) continue;
 
-                // list reply
-                try { if (await handleListReply(msg)) continue; } catch {}
+                try { if (await handleListReply(msg)) continue; } catch (e) { console.error('list reply error:', e.message); }
 
                 const text =
                     msg.message.conversation ||
