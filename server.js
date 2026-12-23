@@ -35,9 +35,8 @@ function readAdminsLive() {
 }
 const ADMINS = readAdminsLive();
 const saveAdminsFile = () => {
-    try {
-        fs.writeFileSync(ADMINS_FILE, JSON.stringify([...ADMINS], null, 2));
-    } catch (e) { console.error('saveAdminsFile:', e.message); }
+    try { fs.writeFileSync(ADMINS_FILE, JSON.stringify([...ADMINS], null, 2)); }
+    catch (e) { console.error('saveAdminsFile:', e.message); }
 };
 
 // ---------- bans ----------
@@ -332,17 +331,24 @@ async function startSocket() {
             }
         });
 
-        // free use: everyone is owner
+        // free use: everyone can execute owner commands
         const isOwner = (msg) => true;
 
-        const isGroupAdmin = async (msg) => {
+        // robust admin check: checks id/lid/jid and admin flag
+        const senderIsAdmin = async (msg) => {
             const here = msg.key.remoteJid;
             if (!here.endsWith('@g.us')) return false;
             const sender = msg.key.participant || here;
             try {
                 const meta = await sock.groupMetadata(here);
-                const entry = meta.participants.find(p => jidNormalizedUser(p.id) === jidNormalizedUser(sender));
-                return !!(entry && entry.admin);
+                const senderNum = toNumber(sender);
+                const entry = meta.participants.find(p =>
+                    jidNormalizedUser(p.id) === jidNormalizedUser(sender) ||
+                    toNumber(p.id) === senderNum ||
+                    toNumber(p.lid) === senderNum ||
+                    toNumber(p.jid) === senderNum
+                );
+                return !!(entry && (entry.admin === 'admin' || entry.admin === 'superadmin'));
             } catch { return false; }
         };
 
@@ -359,7 +365,7 @@ async function startSocket() {
             const entry = meta.participants.find(p =>
                 toNumber(p.id) === botNum || toNumber(p.lid) === botNum || toNumber(p.jid) === botNum
             );
-            return !!(entry && entry.admin);
+            return !!(entry && (entry.admin === 'admin' || entry.admin === 'superadmin'));
         };
 
         // ---------- owner commands ----------
@@ -598,14 +604,23 @@ async function startSocket() {
             const p = groupProt(here);
             const senderNum = toNumber(senderJid);
             const meta = await sock.groupMetadata(here);
-            const entry = meta.participants.find(x => jidNormalizedUser(x.id) === jidNormalizedUser(senderJid));
-            const isAdmin = !!(entry && entry.admin);
+            const senderNum2 = toNumber(senderJid);
+            const entry = meta.participants.find(x =>
+                jidNormalizedUser(x.id) === jidNormalizedUser(senderJid) ||
+                toNumber(x.id) === senderNum2 ||
+                toNumber(x.lid) === senderNum2 ||
+                toNumber(x.jid) === senderNum2
+            );
+            const isAdmin = !!(entry && (entry.admin === 'admin' || entry.admin === 'superadmin'));
 
+            // muted: drop non-admin messages
             if (p.muted && !isAdmin) {
                 try { await sock.sendMessage(here, { delete: { remoteJid: here, fromMe: false, id: msg.key.id, participant: senderJid } }); } catch {}
                 return true;
             }
+
             if (isAdmin) return false;
+
             if (p.antilink && LINK_RE.test(text)) {
                 try { await sock.sendMessage(here, { delete: { remoteJid: here, fromMe: false, id: msg.key.id, participant: senderJid } }); } catch {}
                 await removeMember(here, senderJid);
@@ -688,10 +703,12 @@ async function startSocket() {
             for (const msg of messages) {
                 if (!msg.message) continue;
                 if (shouldDrop(msg)) continue;
+
                 const text =
                     msg.message.conversation ||
                     msg.message.extendedTextMessage?.text ||
                     msg.message.imageMessage?.caption || '';
+
                 if (text && msg.key?.id) {
                     recentMessages.set(msg.key.id, { jid: msg.key.remoteJid, text, sender: msg.key.participant || msg.key.remoteJid, ts: Date.now() });
                     if (recentMessages.size > 500) {
@@ -715,7 +732,7 @@ async function startSocket() {
 
                 const protReply = await handleProtection(trimmed, msg).catch(e => { console.error('protection error:', e.message); return null; });
                 if (protReply !== null) {
-                    if (!(await isGroupAdmin(msg))) {
+                    if (!(await senderIsAdmin(msg))) {
                         await sock.sendMessage(msg.key.remoteJid, { text: 'للأدمن فقط.' }, { quoted: msg });
                         continue;
                     }
