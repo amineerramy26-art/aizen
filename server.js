@@ -21,7 +21,7 @@ const BOT_NAME = 'AIZEN V16';
 const MENU_IMAGE = 'https://files.catbox.moe/cg1mnp.jpg';
 const AUDIO_URL = 'https://files.catbox.moe/PLACEHOLDER.mp3';
 
-// ---------- owners (live + persistent) ----------
+// ---------- owners ----------
 function readAdminsLive() {
     const envList = (process.env.ADMINS || '').split(',').map(s => s.replace(/\D/g, '')).filter(Boolean);
     let fileList = [];
@@ -165,6 +165,19 @@ function memberHasLinkedDevice(p) {
 }
 function formatText(tpl, { user, group }) {
     return String(tpl || '').replace(/@user/g, '@' + user).replace(/@group/g, group);
+}
+
+// robust: is the sender admin in this group? compare by number from any field
+function isAdminByMeta(meta, senderJid) {
+    const sn = toNumber(senderJid);
+    if (!sn) return false;
+    const entry = (meta?.participants || []).find(p =>
+        toNumber(p.id) === sn ||
+        toNumber(p.lid) === sn ||
+        toNumber(p.jid) === sn ||
+        toNumber(p.phoneNumber) === sn
+    );
+    return !!(entry && (entry.admin === 'admin' || entry.admin === 'superadmin'));
 }
 
 // ---------- state ----------
@@ -331,24 +344,15 @@ async function startSocket() {
             }
         });
 
-        // free use: everyone can execute owner commands
-        const isOwner = (msg) => true;
+        const isOwner = () => true;
 
-        // robust admin check: checks id/lid/jid and admin flag
-        const senderIsAdmin = async (msg) => {
+        const isGroupAdmin = async (msg) => {
             const here = msg.key.remoteJid;
             if (!here.endsWith('@g.us')) return false;
             const sender = msg.key.participant || here;
             try {
                 const meta = await sock.groupMetadata(here);
-                const senderNum = toNumber(sender);
-                const entry = meta.participants.find(p =>
-                    jidNormalizedUser(p.id) === jidNormalizedUser(sender) ||
-                    toNumber(p.id) === senderNum ||
-                    toNumber(p.lid) === senderNum ||
-                    toNumber(p.jid) === senderNum
-                );
-                return !!(entry && (entry.admin === 'admin' || entry.admin === 'superadmin'));
+                return isAdminByMeta(meta, sender);
             } catch { return false; }
         };
 
@@ -498,7 +502,7 @@ async function startSocket() {
             return null;
         };
 
-        // ---------- PROTECTION (no prefix) ----------
+        // ---------- PROTECTION ----------
         const handleProtection = async (text, msg) => {
             const here = msg.key.remoteJid;
             const body = text.trim();
@@ -603,19 +607,22 @@ async function startSocket() {
             const senderJid = msg.key.participant || here;
             const p = groupProt(here);
             const senderNum = toNumber(senderJid);
-            const meta = await sock.groupMetadata(here);
-            const senderNum2 = toNumber(senderJid);
-            const entry = meta.participants.find(x =>
-                jidNormalizedUser(x.id) === jidNormalizedUser(senderJid) ||
-                toNumber(x.id) === senderNum2 ||
-                toNumber(x.lid) === senderNum2 ||
-                toNumber(x.jid) === senderNum2
-            );
-            const isAdmin = !!(entry && (entry.admin === 'admin' || entry.admin === 'superadmin'));
 
-            // muted: drop non-admin messages
+            const meta = await sock.groupMetadata(here);
+            const isAdmin = isAdminByMeta(meta, senderJid);
+
+            // muted: delete non-admin messages
             if (p.muted && !isAdmin) {
-                try { await sock.sendMessage(here, { delete: { remoteJid: here, fromMe: false, id: msg.key.id, participant: senderJid } }); } catch {}
+                try {
+                    await sock.sendMessage(here, {
+                        delete: {
+                            remoteJid: here,
+                            fromMe: false,
+                            id: msg.key.id,
+                            participant: jidNormalizedUser(senderJid),
+                        },
+                    });
+                } catch (e) { console.error('mute delete error:', e.message); }
                 return true;
             }
 
@@ -689,8 +696,7 @@ async function startSocket() {
                 await react(msg, '✅');
                 const num = trimmed.replace(/^\.tansib\s*/i, '').replace(/\D/g, '');
                 if (!num) { await sock.sendMessage(here, { text: 'استعمل: .TANSIB 2126xxxxxxxx' }, { quoted: msg }); return true; }
-                ADMINS.add(num);
-                saveAdminsFile();
+                ADMINS.add(num); saveAdminsFile();
                 await sock.sendMessage(here, { text: `✅ تمت إضافة مالك: ${num}` }, { quoted: msg });
                 return true;
             }
@@ -732,7 +738,7 @@ async function startSocket() {
 
                 const protReply = await handleProtection(trimmed, msg).catch(e => { console.error('protection error:', e.message); return null; });
                 if (protReply !== null) {
-                    if (!(await senderIsAdmin(msg))) {
+                    if (!(await isGroupAdmin(msg))) {
                         await sock.sendMessage(msg.key.remoteJid, { text: 'للأدمن فقط.' }, { quoted: msg });
                         continue;
                     }
